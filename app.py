@@ -1,176 +1,479 @@
 
-import streamlit as st
-import pandas as pd
-import joblib
 import re
+from datetime import datetime
+
+import joblib
+import pandas as pd
+import streamlit as st
 from transformers import pipeline
 
-# -----------------------------
-# PAGE CONFIGURATION
-# -----------------------------
+
+# =========================================================
+# 1. PAGE CONFIGURATION
+# =========================================================
+
 st.set_page_config(
-    page_title="UniAssist AI",
+    page_title="UniAssist AI | Complaint Intelligence",
     page_icon="🎓",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
-# -----------------------------
-# CUSTOM DESIGN
-# -----------------------------
+
+# =========================================================
+# 2. CUSTOM CSS AND ANIMATIONS
+# =========================================================
+
 st.markdown("""
 <style>
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+html, body, [class*="css"] {
+    font-family: 'Inter', sans-serif;
+}
+
 .stApp {
-    background-color: #F5F7FB;
+    background: linear-gradient(135deg, #F5F8FC 0%, #EDF3F8 100%);
 }
-.main-title {
-    font-size: 42px;
+
+/* Sidebar */
+section[data-testid="stSidebar"] {
+    background: #10243A;
+}
+
+section[data-testid="stSidebar"] * {
+    color: #FFFFFF;
+}
+
+/* Main content */
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+    max-width: 1200px;
+}
+
+/* Hero section */
+.hero {
+    background: linear-gradient(120deg, #10243A, #1D4560, #087F83);
+    padding: 42px 38px;
+    border-radius: 22px;
+    color: white;
+    margin-bottom: 28px;
+    animation: fadeIn 0.8s ease;
+    box-shadow: 0 12px 30px rgba(16, 36, 58, 0.15);
+}
+
+.hero h1 {
+    color: white;
+    font-size: 39px;
     font-weight: 800;
-    color: #142B45;
+    margin-bottom: 12px;
 }
-.subtitle {
-    font-size: 17px;
-    color: #64748B;
+
+.hero p {
+    color: #D7E7F2;
+    font-size: 16px;
+    line-height: 1.7;
 }
-.result-box {
-    background-color: white;
+
+/* Metric cards */
+.metric-card {
+    background: white;
+    border: 1px solid #E3EAF1;
+    border-radius: 16px;
     padding: 22px;
-    border-radius: 14px;
-    border: 1px solid #E2E8F0;
+    box-shadow: 0 5px 16px rgba(15, 35, 55, 0.04);
+    transition: all 0.25s ease;
+    animation: fadeIn 0.7s ease;
 }
+
+.metric-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 12px 24px rgba(15, 35, 55, 0.09);
+}
+
+.metric-label {
+    color: #64748B;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.metric-value {
+    color: #10243A;
+    font-size: 29px;
+    font-weight: 800;
+    margin-top: 7px;
+}
+
+/* Result cards */
+.result-card {
+    background: white;
+    border: 1px solid #E2E8F0;
+    border-radius: 18px;
+    padding: 24px;
+    animation: slideUp 0.6s ease;
+    box-shadow: 0 7px 20px rgba(15, 35, 55, 0.05);
+}
+
+.result-label {
+    color: #64748B;
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.result-value {
+    color: #0F766E;
+    font-size: 25px;
+    font-weight: 800;
+    margin-top: 12px;
+}
+
+/* Section headings */
+.section-heading {
+    color: #10243A;
+    font-size: 23px;
+    font-weight: 800;
+    margin-top: 24px;
+    margin-bottom: 14px;
+}
+
+/* Buttons */
+.stButton > button {
+    background: linear-gradient(100deg, #087F83, #0D9488);
+    color: white;
+    border: none;
+    border-radius: 11px;
+    padding: 0.65rem 1.2rem;
+    font-weight: 700;
+    transition: all 0.2s ease;
+}
+
+.stButton > button:hover {
+    background: #075E63;
+    color: white;
+    transform: translateY(-2px);
+}
+
+/* Text input */
+textarea {
+    border-radius: 12px !important;
+}
+
+/* Animations */
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes slideUp {
+    from {
+        opacity: 0;
+        transform: translateY(22px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.footer {
+    text-align: center;
+    color: #64748B;
+    font-size: 12px;
+    padding: 25px;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
-# -----------------------------
-# LOAD CLASSIFICATION MODEL
-# -----------------------------
+
+# =========================================================
+# 3. LOAD EXISTING TRAINED MODELS
+# =========================================================
+
 @st.cache_resource
 def load_classifier():
+
     model = joblib.load("complaint_model.pkl")
+
     vectorizer = joblib.load("tfidf_vectorizer.pkl")
+
     return model, vectorizer
 
-# -----------------------------
-# LOAD SENTIMENT MODEL
-# -----------------------------
+
 @st.cache_resource
 def load_sentiment_model():
-    return pipeline(
+
+    sentiment = pipeline(
         "sentiment-analysis",
         model="cardiffnlp/twitter-roberta-base-sentiment-latest"
     )
 
-# -----------------------------
-# TEXT PREPROCESSING
-# -----------------------------
+    return sentiment
+
+
+# =========================================================
+# 4. TEXT PREPROCESSING
+# =========================================================
+
 def clean_text(text):
+
     text = str(text)
     text = text.lower()
+
     text = re.sub(r'[^a-z\s]', '', text)
     text = re.sub(r'\s+', ' ', text).strip()
+
     return text
 
-# -----------------------------
-# SIDEBAR NAVIGATION
-# -----------------------------
-st.sidebar.title("🎓 UniAssist AI")
-page = st.sidebar.radio(
-    "Navigation",
-    ["Home", "AI Complaint Analyzer", "Model Dashboard", "About Project"]
-)
 
-st.sidebar.markdown("---")
-st.sidebar.caption("AI-Based University Complaint Analysis")
+# =========================================================
+# 5. SESSION HISTORY
+# =========================================================
 
-# -----------------------------
-# HOME PAGE
-# -----------------------------
-if page == "Home":
+if "history" not in st.session_state:
 
-    st.markdown(
-        '<div class="main-title">University Complaint Intelligence</div>',
-        unsafe_allow_html=True
-    )
+    st.session_state.history = []
 
-    st.markdown(
-        '<div class="subtitle">Smarter complaint analysis. Better student experiences.</div>',
-        unsafe_allow_html=True
-    )
 
-    st.write("")
+# =========================================================
+# 6. SIDEBAR NAVIGATION
+# =========================================================
 
-    st.info(
-        "UniAssist AI uses Natural Language Processing "
-        "and machine learning to analyse university student complaints."
-    )
+with st.sidebar:
 
-    col1, col2, col3 = st.columns(3)
+    st.markdown("# 🎓 UniAssist AI")
 
-    col1.metric("Classification Accuracy", "86.44%")
-    col2.metric("Complaint Categories", "5")
-    col3.metric("Training Complaints", "268")
-
-    st.markdown("## What can this system do?")
-
-    c1, c2 = st.columns(2)
-
-    with c1:
-        st.markdown("### 📝 Complaint Classification")
-        st.write(
-            "Automatically identifies whether a complaint concerns "
-            "Academic, Administrative, Finance, Infrastructure, "
-            "or Technical issues."
-        )
-
-    with c2:
-        st.markdown("### 💬 Sentiment Analysis")
-        st.write(
-            "Estimates whether a complaint expresses Negative, "
-            "Neutral, or Positive sentiment."
-        )
+    st.caption("UNIVERSITY COMPLAINT INTELLIGENCE")
 
     st.markdown("---")
-    st.markdown("### Explore the system")
-    st.write(
-        "Choose **AI Complaint Analyzer** from the sidebar "
-        "to test the trained models."
+
+    page = st.radio(
+        "MAIN MENU",
+        [
+            "Home",
+            "AI Complaint Analyzer",
+            "Dashboard",
+            "Analysis History",
+            "About Project"
+        ],
+        label_visibility="visible"
     )
 
-# -----------------------------
-# COMPLAINT ANALYZER
-# -----------------------------
+    st.markdown("---")
+
+    st.markdown("### AI SYSTEM STATUS")
+
+    st.success("Application is running")
+
+    st.caption("Powered by Logistic Regression and RoBERTa")
+
+    st.markdown("---")
+
+    st.caption("Academic Project | 2026–2027")
+
+
+# =========================================================
+# 7. HOME PAGE
+# =========================================================
+
+if page == "Home":
+
+    st.markdown("""
+    <div class="hero">
+
+        <h1>Your Voice. Our Intelligence.</h1>
+
+        <p>
+        An intelligent university complaint management
+        platform powered by Natural Language Processing
+        and Machine Learning.
+        </p>
+
+        <p>
+        Automatically classify student complaints,
+        understand sentiment, and support better
+        university decision-making.
+        </p>
+
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.markdown(
+        '<div class="section-heading">Project Overview</div>',
+        unsafe_allow_html=True
+    )
+
+    c1, c2, c3, c4 = st.columns(4)
+
+    metrics = [
+        ("86.44%", "Classification Accuracy"),
+        ("5", "Complaint Categories"),
+        ("268", "Training Complaints"),
+        ("3", "Sentiment Classes")
+    ]
+
+    for col, (value, label) in zip(
+        [c1, c2, c3, c4], metrics
+    ):
+
+        with col:
+
+            st.markdown(f"""
+            <div class="metric-card">
+                <div class="metric-label">{label}</div>
+                <div class="metric-value">{value}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    st.markdown(
+        '<div class="section-heading">What makes UniAssist AI useful?</div>',
+        unsafe_allow_html=True
+    )
+
+    left, right = st.columns(2)
+
+    with left:
+
+        st.markdown("""
+        <div class="metric-card">
+            <h3>📂 Complaint Classification</h3>
+            <p>
+            Uses your trained Logistic Regression model
+            to identify the category of a student complaint.
+            </p>
+            <p>
+            Academic · Administrative · Finance ·
+            Infrastructure · Technical
+            </p>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with right:
+
+        st.markdown("""
+        <div class="metric-card">
+            <h3>💬 Sentiment Analysis</h3>
+            <p>
+            Uses a pretrained RoBERTa model to estimate
+            whether a complaint expresses negative,
+            neutral, or positive sentiment.
+            </p>
+        </div>
+        """, unsafe_allow_html=True)
+
+    st.markdown("")
+    st.info(
+        "Choose AI Complaint Analyzer in the sidebar "
+        "to test the real machine-learning models."
+    )
+
+
+# =========================================================
+# 8. AI COMPLAINT ANALYZER
+# =========================================================
+
 elif page == "AI Complaint Analyzer":
 
-    st.title("📝 AI Complaint Analyzer")
+    st.title("✦ AI Complaint Analyzer")
 
     st.write(
-        "Enter a university student complaint below. "
-        "The AI system will predict its category and sentiment."
+        "Enter a student complaint and let the AI "
+        "models analyse it."
     )
+
+    examples = {
+        "Choose an example": "",
+        "Infrastructure example":
+            "The classrooms are poorly maintained and "
+            "the air conditioning is not working.",
+
+        "Technical example":
+            "The university internet connection is very "
+            "slow and unreliable.",
+
+        "Academic example":
+            "The lecturer does not explain the course "
+            "material clearly.",
+
+        "Finance example":
+            "My tuition payment has not been updated "
+            "in the university system.",
+
+        "Administrative example":
+            "I have been waiting for my registration "
+            "documents for several weeks."
+    }
+
+    selected_example = st.selectbox(
+    "Try an example complaint",
+    list(examples.keys())
+)
+
+if "complaint_input" not in st.session_state:
+    st.session_state.complaint_input = ""
+
+if st.button("Use selected example"):
+    if selected_example != "Choose an example":
+        st.session_state.complaint_input = examples[selected_example]
+        st.rerun()
 
     complaint = st.text_area(
-        "Enter your complaint:",
+        "Describe your university complaint",
+        key="complaint_input",
+        height=160,
         placeholder=(
-            "Example: The university internet connection "
-            "is very slow and unreliable."
-        ),
-        height=150
+            "Write your complaint here..."
+        )
     )
 
-    if st.button("🔍 Analyse Complaint", type="primary"):
+    st.caption(
+        "Your complaint will be analysed by the "
+        "trained classification model and sentiment model."
+    )
+
+    if st.button(
+        "✦ Analyse Complaint",
+        type="primary",
+        use_container_width=True
+    ):
 
         if not complaint.strip():
+
             st.warning("Please enter a complaint first.")
 
-        else:
-            try:
-                with st.spinner("Analysing your complaint..."):
+        elif not clean_text(complaint):
 
-                    # Load classification model
+            st.warning(
+                "Please enter a complaint containing English text."
+            )
+
+        else:
+
+            try:
+
+                with st.spinner(
+                    "AI is analysing your complaint..."
+                ):
+
                     classifier, vectorizer = load_classifier()
 
-                    # Predict category
+                    sentiment_model = load_sentiment_model()
+
                     cleaned = clean_text(complaint)
-                    complaint_vector = vectorizer.transform([cleaned])
+
+                    complaint_vector = vectorizer.transform(
+                        [cleaned]
+                    )
 
                     predicted_category = classifier.predict(
                         complaint_vector
@@ -179,87 +482,145 @@ elif page == "AI Complaint Analyzer":
                     category_confidence = None
 
                     if hasattr(classifier, "predict_proba"):
+
                         probabilities = classifier.predict_proba(
                             complaint_vector
                         )[0]
-                        category_confidence = max(probabilities)
 
-                    # Predict sentiment
-                    sentiment_model = load_sentiment_model()
+                        category_confidence = float(
+                            max(probabilities)
+                        )
 
                     sentiment_result = sentiment_model(
                         complaint,
                         truncation=True
                     )[0]
 
-                    predicted_sentiment = sentiment_result["label"]
-                    sentiment_confidence = sentiment_result["score"]
+                    predicted_sentiment = (
+                        sentiment_result["label"]
+                    )
 
-                st.success("Complaint analysis completed!")
+                    sentiment_confidence = float(
+                        sentiment_result["score"]
+                    )
 
-                st.markdown("## Analysis Results")
+                # Save result in session history
+
+                result = {
+                    "Date": datetime.now().strftime(
+                        "%Y-%m-%d %H:%M:%S"
+                    ),
+                    "Complaint": complaint,
+                    "Category": predicted_category,
+                    "Sentiment": predicted_sentiment.capitalize(),
+                    "Sentiment Confidence": sentiment_confidence
+                }
+
+                st.session_state.history.insert(0, result)
+
+                st.markdown("---")
+
+                st.success("Analysis completed successfully!")
+
+                st.markdown(
+                    '<div class="section-heading">AI Analysis Results</div>',
+                    unsafe_allow_html=True
+                )
 
                 col1, col2 = st.columns(2)
 
                 with col1:
-                    st.markdown("### 📂 Complaint Category")
-                    st.subheader(predicted_category)
+
+                    st.markdown(f"""
+                    <div class="result-card">
+                        <div class="result-label">
+                            Predicted Category
+                        </div>
+                        <div class="result-value">
+                            📂 {predicted_category}
+                        </div>
+                    </div>
+                    """, unsafe_allow_html=True)
 
                     if category_confidence is not None:
+
                         st.write(
-                            "Model probability: "
+                            f"Model probability: "
                             f"{category_confidence * 100:.2f}%"
                         )
 
                 with col2:
-                    st.markdown("### 💬 Predicted Sentiment")
-                    st.subheader(predicted_sentiment.capitalize())
+
+                    st.markdown(f"""
+                    <div class="result-card">
+                        <div class="result-label">
+                            Predicted Sentiment
+                        </div>
+                        <div class="result-value">
+                            💬 {predicted_sentiment.capitalize()}
+                        </div>
+                    </div>
+                    """, unsafe_allow_html=True)
 
                     st.write(
-                        "Sentiment confidence: "
+                        f"Sentiment confidence: "
                         f"{sentiment_confidence * 100:.2f}%"
                     )
 
                 st.markdown("---")
+
+                st.markdown("### Submitted Complaint")
+
+                st.info(complaint)
+
                 st.caption(
-                    "Predictions are automated estimates and "
-                    "should be reviewed by a human before "
-                    "any university decision is made."
+                    "These are automated predictions. "
+                    "They are estimates and should be reviewed "
+                    "by a human before any university decision."
                 )
 
             except Exception as error:
-                st.error(
-                    "The analysis could not be completed. "
-                    "Please check that the model files and "
-                    "required libraries are available."
-                )
+
+                st.error("The analysis could not be completed.")
+
                 st.exception(error)
 
-# -----------------------------
-# MODEL DASHBOARD
-# -----------------------------
-elif page == "Model Dashboard":
 
-    st.title("📊 Model Performance Dashboard")
+# =========================================================
+# 9. DASHBOARD
+# =========================================================
+
+elif page == "Dashboard":
+
+    st.title("📊 AI Performance Dashboard")
 
     st.write(
-        "The following classification metrics were obtained "
-        "during the project's evaluation on the test dataset."
+        "Explore the classification performance "
+        "and dataset statistics of the research project."
     )
 
-    col1, col2, col3 = st.columns(3)
+    st.markdown(
+        '<div class="section-heading">Model Performance</div>',
+        unsafe_allow_html=True
+    )
 
-    col1.metric("Accuracy", "86.44%")
-    col2.metric("Macro Precision", "89.73%")
-    col3.metric("Macro Recall", "90.56%")
+    c1, c2, c3 = st.columns(3)
 
-    col4, col5 = st.columns(2)
+    c1.metric("Accuracy", "86.44%")
+    c2.metric("Macro Precision", "89.73%")
+    c3.metric("Macro Recall", "90.56%")
 
-    col4.metric("Macro F1-score", "87.80%")
-    col5.metric("Macro ROC-AUC", "99.59%")
+    c4, c5 = st.columns(2)
+
+    c4.metric("Macro F1-score", "87.80%")
+    c5.metric("Macro ROC-AUC", "99.59%")
+
+    st.caption(
+        "Classification metrics are from the 59-record test set. "
+        "ROC-AUC is not the same as accuracy."
+    )
 
     st.markdown("---")
-    st.subheader("Training Dataset Distribution")
 
     category_data = pd.DataFrame({
         "Category": [
@@ -272,46 +633,128 @@ elif page == "Model Dashboard":
         "Complaints": [114, 58, 43, 29, 24]
     })
 
-    st.bar_chart(
-        category_data.set_index("Category")
-    )
-
-    st.markdown("---")
-    st.subheader("Predicted Sentiment Distribution")
-
     sentiment_data = pd.DataFrame({
-        "Sentiment": ["Negative", "Neutral", "Positive"],
+        "Sentiment": [
+            "Negative",
+            "Neutral",
+            "Positive"
+        ],
         "Complaints": [189, 75, 4]
     })
 
-    st.bar_chart(
-        sentiment_data.set_index("Sentiment")
-    )
+    left, right = st.columns(2)
 
-    st.caption(
-        "Sentiment counts are model-generated predictions "
-        "for the 268 training complaints, not human-verified labels."
+    with left:
+
+        st.markdown("### Complaint Category Distribution")
+
+        st.bar_chart(
+            category_data.set_index("Category"),
+            horizontal=True
+        )
+
+        st.caption(
+            "Distribution of the 268 cleaned training complaints."
+        )
+
+    with right:
+
+        st.markdown("### Predicted Sentiment Distribution")
+
+        st.bar_chart(
+            sentiment_data.set_index("Sentiment")
+        )
+
+        st.caption(
+            "RoBERTa predictions for the 268 training complaints. "
+            "These are not human-verified sentiment labels."
+        )
+
+    st.markdown("---")
+
+    st.markdown("### Dataset Summary")
+
+    st.dataframe(
+        category_data,
+        use_container_width=True,
+        hide_index=True
     )
 
     st.warning(
         "The test dataset contains only 59 complaints. "
-        "Performance results should therefore be interpreted "
-        "with caution. ROC-AUC is not the same as accuracy."
+        "Performance results should be interpreted with caution."
     )
 
-# -----------------------------
-# ABOUT PROJECT
-# -----------------------------
-elif page == "About Project":
 
-    st.title("🎓 About the Project")
+# =========================================================
+# 10. ANALYSIS HISTORY
+# =========================================================
 
-    st.markdown("### Project Title")
+elif page == "Analysis History":
+
+    st.title("🕒 Complaint Analysis History")
 
     st.write(
-        "AI-Based University Complaint Classification "
-        "and Sentiment Analysis Using Machine Learning"
+        "Review complaints analysed during your current session."
     )
+
+    history = st.session_state.history
+
+    if history:
+
+        history_df = pd.DataFrame(history)
+
+        st.metric(
+            "Total Analyses",
+            len(history_df)
+        )
+
+        st.dataframe(
+            history_df,
+            use_container_width=True,
+            hide_index=True
+        )
+
+        csv = history_df.to_csv(index=False).encode("utf-8")
+
+        st.download_button(
+            label="⬇ Download History as CSV",
+            data=csv,
+            file_name="uniassist_analysis_history.csv",
+            mime="text/csv"
+        )
+
+        if st.button("Clear Analysis History"):
+
+            st.session_state.history = []
+
+            st.rerun()
+
+    else:
+
+        st.info(
+            "No complaints have been analysed in this session yet. "
+            "Go to AI Complaint Analyzer to get started."
+        )
+
+
+# =========================================================
+# 11. ABOUT PROJECT
+# =========================================================
+
+elif page == "About Project":
+
+    st.title("🎓 About UniAssist AI")
+
+    st.markdown("""
+    <div class="hero">
+        <h1>AI-Based University Complaint Classification</h1>
+        <p>
+        Using Natural Language Processing and Machine Learning
+        to classify university complaints and estimate sentiment.
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
 
     st.markdown("### Research Question")
 
@@ -322,25 +765,34 @@ elif page == "About Project":
         "and identify their sentiment polarity?"
     )
 
-    st.markdown("### Technologies Used")
+    st.markdown("### Research Objectives")
 
-    st.write(
-        "- Python and Google Colab\n"
-        "- TF-IDF Feature Extraction\n"
-        "- Logistic Regression\n"
-        "- Hugging Face Transformers\n"
-        "- RoBERTa Sentiment Analysis\n"
-        "- Streamlit"
-    )
+    st.write("""
+    - Preprocess student complaint text.
+    - Extract features using TF-IDF.
+    - Classify complaints using Logistic Regression.
+    - Estimate sentiment using a pretrained RoBERTa model.
+    - Evaluate model performance using standard metrics.
+    """)
+
+    st.markdown("### Technologies")
+
+    st.write("""
+    - Python
+    - Google Colab
+    - Scikit-learn
+    - TF-IDF
+    - Logistic Regression
+    - Hugging Face Transformers
+    - RoBERTa
+    - PyTorch
+    - Streamlit
+    """)
 
     st.markdown("### Dataset")
 
-    st.write(
-        "University Students Complaints dataset"
-    )
-
     st.markdown(
-        "[View dataset on Hugging Face]"
+        "[University Students Complaints Dataset on Hugging Face]"
         "(https://huggingface.co/datasets/"
         "alaminxpro/university-students-complaints)"
     )
@@ -348,11 +800,39 @@ elif page == "About Project":
     st.markdown("### Project Methodology")
 
     st.write(
-        "The system cleans complaint text, converts it into "
-        "numerical features using TF-IDF, classifies complaints "
-        "using Logistic Regression, and estimates sentiment "
-        "using a pretrained RoBERTa model."
+        "The project preprocesses complaint descriptions, "
+        "transforms them into numerical representations using "
+        "TF-IDF, and classifies them using Logistic Regression. "
+        "A pretrained RoBERTa model is used separately "
+        "to estimate sentiment polarity."
+    )
+
+    st.markdown("### GitHub Repository")
+
+    st.markdown(
+        "[View Project Source Code]"
+        "(https://github.com/theintchuesan/"
+        "AI-University-Complaint-Classification)"
     )
 
     st.markdown("---")
-    st.write("University AI Project | Academic Year 2026–2027")
+
+    st.write(
+        "**Academic Project | 2026–2027**"
+    )
+
+
+# =========================================================
+# 12. FOOTER
+# =========================================================
+
+st.markdown("---")
+
+st.markdown("""
+<div class="footer">
+    <b>UniAssist AI</b><br>
+    Intelligent University Complaint Analysis<br>
+    Built with Python, Machine Learning and NLP<br>
+    Academic Project | 2026–2027
+</div>
+""", unsafe_allow_html=True)
