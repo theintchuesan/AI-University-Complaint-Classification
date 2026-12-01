@@ -8,9 +8,9 @@ import streamlit as st
 from transformers import pipeline
 
 
-# =========================================================
+# =====================================================
 # 1. PAGE CONFIGURATION
-# =========================================================
+# =====================================================
 
 st.set_page_config(
     page_title="UniAssist AI | Complaint Intelligence",
@@ -20,9 +20,9 @@ st.set_page_config(
 )
 
 
-# =========================================================
-# 2. CUSTOM CSS AND ANIMATIONS
-# =========================================================
+# =====================================================
+# 2. CUSTOM CSS
+# =====================================================
 
 st.markdown("""
 <style>
@@ -33,8 +33,20 @@ html, body, [class*="css"] {
     font-family: 'Inter', sans-serif;
 }
 
+/* Main background */
 .stApp {
-    background: linear-gradient(135deg, #F5F8FC 0%, #EDF3F8 100%);
+    background: linear-gradient(
+        135deg,
+        #EAF1F8 0%,
+        #DCE8F2 50%,
+        #EDF4F8 100%
+    );
+}
+
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+    max-width: 1200px;
 }
 
 /* Sidebar */
@@ -46,51 +58,49 @@ section[data-testid="stSidebar"] * {
     color: #FFFFFF;
 }
 
-/* Main content */
-.block-container {
-    padding-top: 2rem;
-    padding-bottom: 3rem;
-    max-width: 1200px;
-}
-
-/* Hero section */
+/* Hero */
 .hero {
-    background: linear-gradient(120deg, #10243A, #1D4560, #087F83);
-    padding: 42px 38px;
+    background: linear-gradient(
+        120deg,
+        #10243A 0%,
+        #174B65 55%,
+        #087F83 100%
+    );
+    padding: 45px 40px;
     border-radius: 22px;
-    color: white;
-    margin-bottom: 28px;
+    color: #FFFFFF;
+    margin-bottom: 30px;
     animation: fadeIn 0.8s ease;
-    box-shadow: 0 12px 30px rgba(16, 36, 58, 0.15);
+    box-shadow: 0 12px 30px rgba(16, 36, 58, 0.20);
 }
 
 .hero h1 {
-    color: white;
+    color: #FFFFFF !important;
     font-size: 39px;
     font-weight: 800;
-    margin-bottom: 12px;
+    margin-bottom: 15px;
 }
 
 .hero p {
-    color: #D7E7F2;
+    color: #E2F1F5 !important;
     font-size: 16px;
-    line-height: 1.7;
+    line-height: 1.8;
 }
 
 /* Metric cards */
 .metric-card {
-    background: white;
-    border: 1px solid #E3EAF1;
+    background: #FFFFFF;
+    border: 1px solid #C9D9E7;
     border-radius: 16px;
     padding: 22px;
-    box-shadow: 0 5px 16px rgba(15, 35, 55, 0.04);
+    box-shadow: 0 6px 18px rgba(16, 36, 58, 0.09);
     transition: all 0.25s ease;
     animation: fadeIn 0.7s ease;
 }
 
 .metric-card:hover {
     transform: translateY(-5px);
-    box-shadow: 0 12px 24px rgba(15, 35, 55, 0.09);
+    box-shadow: 0 12px 24px rgba(16, 36, 58, 0.15);
 }
 
 .metric-label {
@@ -108,12 +118,12 @@ section[data-testid="stSidebar"] * {
 
 /* Result cards */
 .result-card {
-    background: white;
-    border: 1px solid #E2E8F0;
+    background: #FFFFFF;
+    border: 1px solid #C9D9E7;
     border-radius: 18px;
     padding: 24px;
     animation: slideUp 0.6s ease;
-    box-shadow: 0 7px 20px rgba(15, 35, 55, 0.05);
+    box-shadow: 0 7px 20px rgba(15, 35, 55, 0.09);
 }
 
 .result-label {
@@ -131,7 +141,7 @@ section[data-testid="stSidebar"] * {
     margin-top: 12px;
 }
 
-/* Section headings */
+/* Headings */
 .section-heading {
     color: #10243A;
     font-size: 23px;
@@ -157,9 +167,17 @@ section[data-testid="stSidebar"] * {
     transform: translateY(-2px);
 }
 
-/* Text input */
+/* Input */
 textarea {
     border-radius: 12px !important;
+}
+
+/* Footer */
+.footer {
+    text-align: center;
+    color: #64748B;
+    font-size: 12px;
+    padding: 25px;
 }
 
 /* Animations */
@@ -185,26 +203,18 @@ textarea {
     }
 }
 
-.footer {
-    text-align: center;
-    color: #64748B;
-    font-size: 12px;
-    padding: 25px;
-}
-
 </style>
 """, unsafe_allow_html=True)
 
 
-# =========================================================
-# 3. LOAD EXISTING TRAINED MODELS
-# =========================================================
+# =====================================================
+# 3. LOAD EXISTING AI MODELS
+# =====================================================
 
 @st.cache_resource
 def load_classifier():
 
     model = joblib.load("complaint_model.pkl")
-
     vectorizer = joblib.load("tfidf_vectorizer.pkl")
 
     return model, vectorizer
@@ -221,33 +231,34 @@ def load_sentiment_model():
     return sentiment
 
 
-# =========================================================
+# =====================================================
 # 4. TEXT PREPROCESSING
-# =========================================================
+# =====================================================
 
 def clean_text(text):
 
     text = str(text)
     text = text.lower()
-
     text = re.sub(r'[^a-z\s]', '', text)
     text = re.sub(r'\s+', ' ', text).strip()
 
     return text
 
 
-# =========================================================
+# =====================================================
 # 5. SESSION HISTORY
-# =========================================================
+# =====================================================
 
 if "history" not in st.session_state:
-
     st.session_state.history = []
 
+if "complaint_input" not in st.session_state:
+    st.session_state.complaint_input = ""
 
-# =========================================================
-# 6. SIDEBAR NAVIGATION
-# =========================================================
+
+# =====================================================
+# 6. SIDEBAR
+# =====================================================
 
 with st.sidebar:
 
@@ -265,8 +276,7 @@ with st.sidebar:
             "Dashboard",
             "Analysis History",
             "About Project"
-        ],
-        label_visibility="visible"
+        ]
     )
 
     st.markdown("---")
@@ -275,36 +285,34 @@ with st.sidebar:
 
     st.success("Application is running")
 
-    st.caption("Powered by Logistic Regression and RoBERTa")
+    st.caption(
+        "Powered by Logistic Regression and RoBERTa"
+    )
 
     st.markdown("---")
 
     st.caption("Academic Project | 2026–2027")
 
 
-# =========================================================
+# =====================================================
 # 7. HOME PAGE
-# =========================================================
+# =====================================================
 
 if page == "Home":
 
     st.markdown("""
     <div class="hero">
-
         <h1>Your Voice. Our Intelligence.</h1>
-
         <p>
-        An intelligent university complaint management
-        platform powered by Natural Language Processing
-        and Machine Learning.
+            An intelligent university complaint management
+            platform powered by Natural Language Processing
+            and Machine Learning.
         </p>
-
         <p>
-        Automatically classify student complaints,
-        understand sentiment, and support better
-        university decision-making.
+            Automatically classify student complaints,
+            understand sentiment, and support better
+            university decision-making.
         </p>
-
     </div>
     """, unsafe_allow_html=True)
 
@@ -336,7 +344,7 @@ if page == "Home":
             """, unsafe_allow_html=True)
 
     st.markdown(
-        '<div class="section-heading">What makes UniAssist AI useful?</div>',
+        '<div class="section-heading">What Makes UniAssist AI Useful?</div>',
         unsafe_allow_html=True
     )
 
@@ -348,12 +356,12 @@ if page == "Home":
         <div class="metric-card">
             <h3>📂 Complaint Classification</h3>
             <p>
-            Uses your trained Logistic Regression model
-            to identify the category of a student complaint.
+                Uses your trained Logistic Regression model
+                to identify the category of a student complaint.
             </p>
             <p>
-            Academic · Administrative · Finance ·
-            Infrastructure · Technical
+                Academic · Administrative · Finance ·
+                Infrastructure · Technical
             </p>
         </div>
         """, unsafe_allow_html=True)
@@ -364,31 +372,31 @@ if page == "Home":
         <div class="metric-card">
             <h3>💬 Sentiment Analysis</h3>
             <p>
-            Uses a pretrained RoBERTa model to estimate
-            whether a complaint expresses negative,
-            neutral, or positive sentiment.
+                Uses a pretrained RoBERTa model to estimate
+                whether a complaint expresses negative,
+                neutral, or positive sentiment.
             </p>
         </div>
         """, unsafe_allow_html=True)
 
     st.markdown("")
+
     st.info(
         "Choose AI Complaint Analyzer in the sidebar "
-        "to test the real machine-learning models."
+        "to test the machine-learning models."
     )
 
 
-# =========================================================
+# =====================================================
 # 8. AI COMPLAINT ANALYZER
-# =========================================================
+# =====================================================
 
 elif page == "AI Complaint Analyzer":
 
     st.title("✦ AI Complaint Analyzer")
 
     st.write(
-        "Enter a student complaint and let the AI "
-        "models analyse it."
+        "Enter a student complaint and let the AI models analyse it."
     )
 
     examples = {
@@ -415,30 +423,30 @@ elif page == "AI Complaint Analyzer":
     }
 
     selected_example = st.selectbox(
-    "Try an example complaint",
-    list(examples.keys())
-)
+        "Try an example complaint",
+        list(examples.keys())
+    )
 
-if "complaint_input" not in st.session_state:
-    st.session_state.complaint_input = ""
+    if st.button("Use selected example"):
 
-if st.button("Use selected example"):
-    if selected_example != "Choose an example":
-        st.session_state.complaint_input = examples[selected_example]
-        st.rerun()
+        if selected_example != "Choose an example":
+
+            st.session_state.complaint_input = examples[
+                selected_example
+            ]
+
+            st.rerun()
 
     complaint = st.text_area(
         "Describe your university complaint",
         key="complaint_input",
         height=160,
-        placeholder=(
-            "Write your complaint here..."
-        )
+        placeholder="Write your complaint here..."
     )
 
     st.caption(
         "Your complaint will be analysed by the "
-        "trained classification model and sentiment model."
+        "classification model and sentiment model."
     )
 
     if st.button(
@@ -520,7 +528,9 @@ if st.button("Use selected example"):
 
                 st.markdown("---")
 
-                st.success("Analysis completed successfully!")
+                st.success(
+                    "Analysis completed successfully!"
+                )
 
                 st.markdown(
                     '<div class="section-heading">AI Analysis Results</div>',
@@ -581,14 +591,16 @@ if st.button("Use selected example"):
 
             except Exception as error:
 
-                st.error("The analysis could not be completed.")
+                st.error(
+                    "The analysis could not be completed."
+                )
 
                 st.exception(error)
 
 
-# =========================================================
+# =====================================================
 # 9. DASHBOARD
-# =========================================================
+# =====================================================
 
 elif page == "Dashboard":
 
@@ -686,9 +698,9 @@ elif page == "Dashboard":
     )
 
 
-# =========================================================
+# =====================================================
 # 10. ANALYSIS HISTORY
-# =========================================================
+# =====================================================
 
 elif page == "Analysis History":
 
@@ -715,7 +727,9 @@ elif page == "Analysis History":
             hide_index=True
         )
 
-        csv = history_df.to_csv(index=False).encode("utf-8")
+        csv = history_df.to_csv(
+            index=False
+        ).encode("utf-8")
 
         st.download_button(
             label="⬇ Download History as CSV",
@@ -738,9 +752,9 @@ elif page == "Analysis History":
         )
 
 
-# =========================================================
+# =====================================================
 # 11. ABOUT PROJECT
-# =========================================================
+# =====================================================
 
 elif page == "About Project":
 
@@ -750,8 +764,8 @@ elif page == "About Project":
     <div class="hero">
         <h1>AI-Based University Complaint Classification</h1>
         <p>
-        Using Natural Language Processing and Machine Learning
-        to classify university complaints and estimate sentiment.
+            Using Natural Language Processing and Machine Learning
+            to classify university complaints and estimate sentiment.
         </p>
     </div>
     """, unsafe_allow_html=True)
@@ -817,14 +831,12 @@ elif page == "About Project":
 
     st.markdown("---")
 
-    st.write(
-        "**Academic Project | 2026–2027**"
-    )
+    st.write("**Academic Project | 2026–2027**")
 
 
-# =========================================================
+# =====================================================
 # 12. FOOTER
-# =========================================================
+# =====================================================
 
 st.markdown("---")
 
